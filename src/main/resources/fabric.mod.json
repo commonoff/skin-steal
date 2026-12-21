@@ -4,6 +4,7 @@
   "version": "1.0.4",
   "name": "skin-steal",
   "description": "Exports the player skin selected by the client with /steal <player>.",
+  "authors": ["Laz1ra_"],
   "environment": "client",
   "entrypoints": {
     "client": ["local.skinexport.SkinExportClient"]

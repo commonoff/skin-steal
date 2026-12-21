@@ -2,7 +2,7 @@ plugins {
     id 'net.fabricmc.fabric-loom' version '1.20.2'
 }
 
-version = '1.0.3'
+version = '1.0.4'
 
 def game = providers.gradleProperty('minecraftVersion').getOrElse('26.2')
 def fabricApis = ['26.2': '0.161.0+26.2', '26.3': '0.164.0+26.3']

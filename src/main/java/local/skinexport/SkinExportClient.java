@@ -13,6 +13,7 @@ import net.minecraft.client.player.AbstractClientPlayer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.resources.DefaultPlayerSkin;
 import net.minecraft.commands.SharedSuggestionProvider;
+import net.minecraft.network.chat.ClickEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.PlayerSkin;
@@ -49,8 +50,8 @@ public final class SkinExportClient implements ClientModInitializer {
     private int export(FabricClientCommandSource source, String name) {
         Minecraft client = source.getClient();
         ClientPacketListener connection = client.getConnection();
-        if (connection == null || client.level == null) return error(source, "Сначала зайди в мир.");
-        if (activeExport == connection) return error(source, "Дождись завершения предыдущего сохранения.");
+        if (connection == null || client.level == null) return error(source, "Join a world first.");
+        if (activeExport == connection) return error(source, "Wait for the previous export to finish.");
 
         AbstractClientPlayer player = client.level.players().stream()
             .filter(entry -> entry.getGameProfile().name().equalsIgnoreCase(name))
@@ -58,7 +59,7 @@ public final class SkinExportClient implements ClientModInitializer {
         PlayerInfo info = player == null ? connection.getPlayerInfoIgnoreCase(name)
             : connection.getPlayerInfo(player.getGameProfile().id());
         if (player == null && info == null) {
-            return error(source, "Клиент не получил данные об игроке «" + name + "».");
+            return error(source, "The client has no profile for player " + name + ".");
         }
 
         var profile = info == null ? player.getGameProfile() : info.getProfile();
@@ -68,7 +69,7 @@ public final class SkinExportClient implements ClientModInitializer {
         activeExport = connection;
 
         if (selected.body().texturePath().equals(defaultTexture) && profile.properties().containsKey("textures")) {
-            source.sendFeedback(Component.literal("Ожидание текстуры игрока «" + profile.name() + "»…"));
+            source.sendFeedback(Component.literal("Waiting for " + profile.name() + "'s skin texture..."));
             client.getSkinManager().get(profile).copy().orTimeout(20, TimeUnit.SECONDS)
                 .whenCompleteAsync((loaded, failure) -> {
                     if (client.getConnection() != connection) {
@@ -77,13 +78,13 @@ public final class SkinExportClient implements ClientModInitializer {
                     }
                     if (connection.getPlayerInfo(profile.id()) != info) {
                         finish(connection);
-                        error(source, "Данные об игроке изменились. Повтори команду.");
+                        error(source, "The player's profile changed. Run the command again.");
                         return;
                     }
                     PlayerSkin refreshed = currentSkin.get();
                     if (failure != null || refreshed.body().texturePath().equals(defaultTexture)) {
                         finish(connection);
-                        error(source, "Клиент не смог подтвердить текущую текстуру скина.");
+                        error(source, "The client could not confirm the current skin texture.");
                     } else {
                         save(source, connection, profile.name(), refreshed);
                     }
@@ -115,7 +116,7 @@ public final class SkinExportClient implements ClientModInitializer {
         } catch (IOException | RuntimeException failure) {
             finish(connection);
             LOGGER.warn("Could not read player texture {}", id, failure);
-            error(source, "Не удалось прочитать текстуру скина.");
+            error(source, "Could not read the skin texture.");
             return;
         }
 
@@ -124,9 +125,12 @@ public final class SkinExportClient implements ClientModInitializer {
             if (failure != null) LOGGER.warn("Could not save skin for {}", name, failure);
             if (client.getConnection() != connection) return;
             if (failure != null) {
-                error(source, "Не удалось записать PNG в папку saved-skins.");
+                error(source, "Could not write the PNG to the saved-skins directory.");
             } else {
-                source.sendFeedback(Component.literal("Скин игрока «" + name + "» сохранён: saved-skins/" + path.getFileName()));
+                var link = Component.literal("saved-skins/" + path.getFileName())
+                    .withStyle(style -> style.withUnderlined(true)
+                        .withClickEvent(new ClickEvent.OpenFile(path.toAbsolutePath())));
+                source.sendFeedback(Component.literal("Saved " + name + "'s skin to ").append(link));
             }
         }, client);
     }
